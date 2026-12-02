@@ -16,11 +16,15 @@
 
 package org.springframework.beans;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.testfixture.beans.TestBean;
+import org.springframework.util.AutoPopulatingList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Specific {@link DirectFieldAccessor} tests.
@@ -49,6 +53,50 @@ class DirectFieldAccessorTests extends AbstractPropertyAccessorTests {
 		DirectFieldAccessor dfa = createAccessor(target);
 		assertThat(dfa.getPropertyType("name")).isEqualTo(StringBuilder.class);
 		assertThat(dfa.getPropertyValue("name")).isEqualTo(sb);
+	}
+
+	@Test
+	void setPropertyValueAutoPopulatingRawListFailsWithoutLimit() {
+		RawListHolder target = new RawListHolder();
+		DirectFieldAccessor dfa = createAccessor(target);
+		dfa.setAutoGrowNestedPaths(true);
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() ->
+				dfa.setPropertyValue("items[100000000].name", "test"))
+			.withMessageContaining("Cannot get element with index 100000000 from List of size 0");
+		List<?> items = target.items;
+		assertThat(items).isEmpty();
+	}
+
+	@Test
+	void setPropertyValueAutoPopulatingRawListWithinLimit() {
+		RawListHolder target = new RawListHolder();
+		DirectFieldAccessor dfa = createAccessor(target);
+		dfa.setAutoGrowNestedPaths(true);
+		dfa.setAutoGrowCollectionLimit(4);
+		dfa.setPropertyValue("items[3].name", "test");
+		List<?> items = target.items;
+		assertThat(items).hasSize(4).element(3)
+			.isInstanceOfSatisfying(TestBean.class, bean -> assertThat(bean.getName()).isEqualTo("test"));
+	}
+
+	@Test
+	void setPropertyValueAutoPopulatingRawListFailsAgainstLimit() {
+		RawListHolder target = new RawListHolder();
+		DirectFieldAccessor dfa = createAccessor(target);
+		dfa.setAutoGrowNestedPaths(true);
+		dfa.setAutoGrowCollectionLimit(4);
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() ->
+				dfa.setPropertyValue("items[4].name", "test"))
+			.withMessageContaining("Cannot get element with index 4 from List of size 0");
+		List<?> items = target.items;
+		assertThat(items).isEmpty();
+	}
+
+
+	@SuppressWarnings("rawtypes")
+	private static class RawListHolder {
+
+		private List items = new AutoPopulatingList<>(TestBean.class);
 	}
 
 }
